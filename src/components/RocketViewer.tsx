@@ -88,14 +88,20 @@ function SyntheticRocket() {
 }
 
 function ImportedModel({ object }: { object: Object3D }) {
-  const bounds = new Box3().setFromObject(object);
-  const center = bounds.getCenter(new ThreeVector3());
-  const size = bounds.getSize(new ThreeVector3());
-  const largestDimension = Math.max(size.x, size.y, size.z);
-  const scale = largestDimension > 0 ? 2.8 / largestDimension : 1;
+  const { position, scale } = useMemo(() => {
+    const bounds = new Box3().setFromObject(object);
+    const center = bounds.getCenter(new ThreeVector3());
+    const size = bounds.getSize(new ThreeVector3());
+    const largestDimension = Math.max(size.x, size.y, size.z);
+    const modelScale = largestDimension > 0 ? 2.8 / largestDimension : 1;
+    return {
+      position: center.multiplyScalar(-modelScale).toArray(),
+      scale: modelScale,
+    };
+  }, [object]);
 
   return (
-    <group scale={scale} position={center.multiplyScalar(-scale).toArray()}>
+    <group scale={scale} position={position}>
       <primitive object={object} />
     </group>
   );
