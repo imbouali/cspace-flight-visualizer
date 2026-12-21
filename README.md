@@ -38,7 +38,9 @@ Le scénario mentionne le moteur Pandora / Pro24-6G-BS 143G150 et un largage de 
 
 ## Import CAO
 
-Le visualiseur accepte `.step`, `.stp`, `.glb`, `.gltf`, `.obj` et `.stl`. Pour l’assemblage complet fourni, choisir `fusee.stp` dans le dossier CAO `Main` ; le fichier Inventor `.iam` n’est pas directement importable par le navigateur. Les fichiers STEP sont triangulés localement dans le navigateur grâce à `occt-import-js` (licence LGPL-2.1). Les références externes de textures, binaires glTF ou fichiers matériaux OBJ peuvent nécessiter un export autonome.
+Le visualiseur accepte `.step`, `.stp`, `.glb`, `.gltf`, `.obj` et `.stl`. L’assemblage complet `fusee.stp` est inclus dans `public/models` et chargé automatiquement au démarrage ; le fichier Inventor natif `.iam` n’est pas directement importable par le navigateur. Les fichiers STEP sont triangulés localement dans le navigateur grâce à `occt-import-js` (licence LGPL-2.1). Les références externes de textures, binaires glTF ou fichiers matériaux OBJ peuvent nécessiter un export autonome.
+
+Le parachute visible dans la scène est une surimpression 3D de démonstration, distincte du modèle CAO. Il commence à s’ouvrir à l’apogée StabTraj (T+7,96 s) et se déploie visuellement sur une seconde ; ce rendu n’est pas une consigne ni une validation de sécurité de vol.
 
 ## Réserves matérielles
 

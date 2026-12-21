@@ -22,6 +22,8 @@ import {
 import './App.css'
 
 const RocketViewer = lazy(() => import('./components/RocketViewer'))
+const PARACHUTE_DEPLOYMENT_SECONDS = 1
+const DEFAULT_CAD_MODEL_NAME = 'fusee.stp'
 
 interface FlightSession {
   simulator: TelemetrySimulator
@@ -109,6 +111,13 @@ function App() {
   const elapsedSeconds =
     (currentSample.timestampUnixMs - flight.startTimestampUnixMs) / 1_000
   const isComplete = elapsedSeconds >= STABTRAJ_REFERENCE.flightDurationSeconds
+  const parachuteDeployment = Math.max(
+    0,
+    Math.min(
+      1,
+      (elapsedSeconds - STABTRAJ_REFERENCE.apogeeSeconds) / PARACHUTE_DEPLOYMENT_SECONDS,
+    ),
+  )
   const verticalSpeed =
     (currentSample.barometricAltitudeM - previousSample.barometricAltitudeM) * 10
   const angles = orientationAngles(currentSample)
@@ -276,7 +285,7 @@ function App() {
                 </div>
                 <label className="upload-button">
                   <Upload size={15} />
-                  <span>{cadFile ? 'Changer CAO' : 'Importer CAO'}</span>
+                  <span>Changer CAO</span>
                   <input
                     type="file"
                     accept=".glb,.gltf,.obj,.stl,.step,.stp"
@@ -286,11 +295,12 @@ function App() {
               </div>
               {cadError && <p className="inline-error" role="alert">{cadError}</p>}
               <div className="scene-wrap">
-                <div className="scene-label scene-label-top"><span className="scene-label-dot" /> {cadFile ? cadFile.name : 'FUSÉE · CONFIGURATION DÉMO'}</div>
+                <div className="scene-label scene-label-top"><span className="scene-label-dot" /> {cadFile?.name ?? DEFAULT_CAD_MODEL_NAME}</div>
                 <Suspense fallback={<div className="viewer-loading">Chargement du rendu 3D…</div>}>
                   <RocketViewer
                     orientation={angles}
                     cadFile={cadFile}
+                    parachuteDeployment={parachuteDeployment}
                     trajectory={trajectory}
                   />
                 </Suspense>

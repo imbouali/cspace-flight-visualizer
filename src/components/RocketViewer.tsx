@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import {
   Box3,
   BufferGeometry,
+  Float32BufferAttribute,
   Group,
   Line as ThreeLine,
   LineBasicMaterial,
@@ -18,6 +19,10 @@ import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { Vector3 } from "../lib/telemetry";
 import { importStepModel } from "../lib/stepImport";
+import Parachute from "./Parachute";
+
+const DEFAULT_CAD_FILE_NAME = "fusee.stp";
+const DEFAULT_CAD_URL = `${import.meta.env.BASE_URL}models/${DEFAULT_CAD_FILE_NAME}`;
 
 export interface RocketViewerProps {
   orientation: {
@@ -26,6 +31,7 @@ export interface RocketViewerProps {
     yaw: number;
   };
   cadFile: File | null;
+  parachuteDeployment: number;
   trajectory: Vector3[];
 }
 
@@ -97,13 +103,39 @@ function ImportedModel({ object }: { object: Object3D }) {
 
 function TrajectoryPath({ points }: { points: ThreeVector3[] }) {
   const line = useMemo(
-    () =>
-      new ThreeLine(
-        new BufferGeometry().setFromPoints(points),
-        new LineBasicMaterial({ color: "#37c8e8" }),
-      ),
-    [points],
+    () => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new Float32BufferAttribute(new Float32Array(600 * 3), 3),
+      );
+      geometry.setDrawRange(0, 0);
+      return new ThreeLine(geometry, new LineBasicMaterial({ color: "#37c8e8" }));
+    },
+    [],
   );
+
+  useLayoutEffect(() => {
+    let position = line.geometry.getAttribute("position");
+    if (points.length > position.count) {
+      position = new Float32BufferAttribute(
+        new Float32Array(Math.max(points.length, position.count * 2) * 3),
+        3,
+      );
+      line.geometry.setAttribute("position", position);
+    }
+
+    points.forEach((point, index) => position.setXYZ(index, point.x, point.y, point.z));
+    position.needsUpdate = true;
+    line.geometry.setDrawRange(0, points.length);
+    if (points.length > 0) {
+      if (line.geometry.boundingSphere) {
+        line.geometry.boundingSphere.setFromPoints(points);
+      } else {
+        line.geometry.computeBoundingSphere();
+      }
+    }
+  }, [line, points]);
 
   useEffect(
     () => () => {
@@ -142,19 +174,28 @@ function CameraControls() {
   return null;
 }
 
-export default function RocketViewer({ orientation, cadFile, trajectory }: RocketViewerProps) {
+export default function RocketViewer({
+  orientation,
+  cadFile,
+  parachuteDeployment,
+  trajectory,
+}: RocketViewerProps) {
   const [loadResult, setLoadResult] = useState<{
     file: File | null;
     model: Object3D | null;
     state: LoadState;
-  }>({ file: null, model: null, state: { kind: "idle" } });
+  }>({
+    file: null,
+    model: null,
+    state: { kind: "loading", fileName: DEFAULT_CAD_FILE_NAME },
+  });
   const model = loadResult.file === cadFile ? loadResult.model : null;
   const loadState =
     loadResult.file === cadFile
       ? loadResult.state
       : cadFile
         ? { kind: "loading" as const, fileName: cadFile.name }
-        : { kind: "idle" as const };
+        : { kind: "loading" as const, fileName: DEFAULT_CAD_FILE_NAME };
   const trajectoryLayout = useMemo(() => {
     const finitePoints = trajectory.filter(
       (point) => Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z),
@@ -202,34 +243,40 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
   }, [trajectory]);
 
   useEffect(() => {
-    if (!cadFile) return;
-
     let active = true;
     let loadedObject: Object3D | null = null;
-    const extension = cadFile.name.split(".").pop()?.toLowerCase();
+    const fileName = cadFile?.name ?? DEFAULT_CAD_FILE_NAME;
+    const extension = fileName.split(".").pop()?.toLowerCase();
 
     const fail = (message: string) => {
       if (active) {
         setLoadResult({
           file: cadFile,
           model: null,
-          state: { kind: "error", fileName: cadFile.name, message },
+          state: { kind: "error", fileName, message },
         });
       }
     };
 
     const load = async () => {
       try {
+        const data = cadFile
+          ? await cadFile.arrayBuffer()
+          : await fetch(DEFAULT_CAD_URL).then((response) => {
+              if (!response.ok) {
+                throw new Error(`Le modèle CAO par défaut est inaccessible (${response.status}).`);
+              }
+              return response.arrayBuffer();
+            });
         let object: Object3D;
         if (extension === "gltf" || extension === "glb") {
-          const data = await cadFile.arrayBuffer();
           object = await new Promise<Object3D>((resolve, reject) => {
             new GLTFLoader().parse(data, "", (result) => resolve(result.scene), reject);
           });
         } else if (extension === "obj") {
-          object = new OBJLoader().parse(await cadFile.text());
+          object = new OBJLoader().parse(new TextDecoder().decode(data));
         } else if (extension === "stl") {
-          const geometry = new STLLoader().parse(await cadFile.arrayBuffer());
+          const geometry = new STLLoader().parse(data);
           const material = new MeshStandardMaterial({ color: "#91a8c0", metalness: 0.2, roughness: 0.55 });
           const mesh = new Mesh(geometry, material);
           mesh.castShadow = true;
@@ -237,7 +284,7 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
           object = new Group();
           object.add(mesh);
         } else if (extension === "step" || extension === "stp") {
-          object = await importStepModel(await cadFile.arrayBuffer());
+          object = await importStepModel(data);
         } else {
           fail("Format non pris en charge. Choisissez un fichier .step, .stp, .gltf, .glb, .obj ou .stl.");
           return;
@@ -258,7 +305,7 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
         setLoadResult({
           file: cadFile,
           model: object,
-          state: { kind: "loaded", fileName: cadFile.name },
+          state: { kind: "loaded", fileName },
         });
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Erreur de lecture inconnue.";
@@ -286,22 +333,24 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
   return (
     <div className="rocket-viewer" aria-label="Visualiseur 3D de fusée">
       <div className="rocket-canvas">
-        <Canvas camera={{ position: [5.5, 4, 8.5], fov: 42 }}>
+        <Canvas camera={{ position: [5.5, 4, 8.5], fov: 52 }}>
           <color attach="background" args={["#0b1420"]} />
           <ambientLight intensity={1.4} />
           <directionalLight position={[4, 7, 5]} intensity={3} castShadow />
           <directionalLight position={[-4, 2, -3]} intensity={1.1} color="#78a9ff" />
           <gridHelper args={[12, 24, "#31465a", "#1c2b3a"]} position={[0, -1.6, 0]} />
           <TrajectoryPath points={trajectoryLayout.points} />
-          <group
-            position={trajectoryLayout.rocketPosition}
-            rotation={[
-              (orientation.pitch * Math.PI) / 180,
-              (orientation.yaw * Math.PI) / 180,
-              (orientation.roll * Math.PI) / 180,
-            ]}
-          >
-            {model ? <ImportedModel object={model} /> : <SyntheticRocket />}
+          <group position={trajectoryLayout.rocketPosition}>
+            <group
+              rotation={[
+                (orientation.pitch * Math.PI) / 180,
+                (orientation.yaw * Math.PI) / 180,
+                (orientation.roll * Math.PI) / 180,
+              ]}
+            >
+              {model ? <ImportedModel object={model} /> : loadState.kind === "error" ? <SyntheticRocket /> : null}
+            </group>
+            <Parachute deployment={parachuteDeployment} />
           </group>
           <CameraControls />
         </Canvas>
@@ -313,7 +362,7 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
         aria-live="polite"
       >
         {statusText}
-        {loadState.kind === "loading" && " — fusée de démonstration affichée pendant le chargement."}
+        {loadState.kind === "loading" && " — modèle CAO en cours de chargement."}
       </div>
     </div>
   );
