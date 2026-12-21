@@ -26,7 +26,7 @@ La liste d’achat indique :
 - **microSD** : prévue pour les journaux de vol, mais le schéma des fichiers n’est pas encore défini. L’import de données SD n’est pas inclus dans ce prototype.
 - **SA828** : module radio listé ; liaison série et protocole non spécifiés.
 
-La simulation tourne à 10 échantillons/s dans le tableau et illustre propulsion, vol balistique et descente. Ce n’est ni une télémétrie matérielle ni un modèle certifié de dynamique de vol. La trajectoire affichée est un profil de référence auquel on ajoute une dérive inertielle simulée ; elle ne représente pas une position absolue mesurée.
+La simulation tourne à 10 échantillons/s dans le tableau et illustre propulsion, vol balistique et descente. Elle démarre à 4× par défaut, peut être réglée à 1× ou 2×, et s’arrête automatiquement à la fin du scénario (environ T+49,9 s). Le bouton « Rejouer » relance le vol. Ce n’est ni une télémétrie matérielle ni un modèle certifié de dynamique de vol. La trajectoire affichée est un profil de référence auquel on ajoute une dérive inertielle simulée ; elle ne représente pas une position absolue mesurée.
 
 ## Profil StabTraj fourni
 
@@ -38,7 +38,7 @@ Le scénario mentionne le moteur Pandora / Pro24-6G-BS 143G150 et un largage de 
 
 ## Import CAO
 
-Le visualiseur accepte `.glb`, `.gltf`, `.obj` et `.stl`. Pour le premier essai, privilégier un GLB autonome ou exporter le modèle depuis votre logiciel de CAO en STL. STEP/STP doit être converti au préalable. Les références externes de textures, binaires glTF ou fichiers matériaux OBJ peuvent nécessiter un export autonome.
+Le visualiseur accepte `.step`, `.stp`, `.glb`, `.gltf`, `.obj` et `.stl`. Pour l’assemblage complet fourni, choisir `fusee.stp` dans le dossier CAO `Main` ; le fichier Inventor `.iam` n’est pas directement importable par le navigateur. Les fichiers STEP sont triangulés localement dans le navigateur grâce à `occt-import-js` (licence LGPL-2.1). Les références externes de textures, binaires glTF ou fichiers matériaux OBJ peuvent nécessiter un export autonome.
 
 ## Réserves matérielles
 

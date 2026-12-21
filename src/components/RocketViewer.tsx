@@ -17,6 +17,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { Vector3 } from "../lib/telemetry";
+import { importStepModel } from "../lib/stepImport";
 
 export interface RocketViewerProps {
   orientation: {
@@ -235,8 +236,10 @@ export default function RocketViewer({ orientation, cadFile, trajectory }: Rocke
           mesh.receiveShadow = true;
           object = new Group();
           object.add(mesh);
+        } else if (extension === "step" || extension === "stp") {
+          object = await importStepModel(await cadFile.arrayBuffer());
         } else {
-          fail("Format non pris en charge. Choisissez un fichier .gltf, .glb, .obj ou .stl.");
+          fail("Format non pris en charge. Choisissez un fichier .step, .stp, .gltf, .glb, .obj ou .stl.");
           return;
         }
 

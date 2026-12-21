@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Compass,
   Database,
+  FastForward,
   Gauge,
   Pause,
   Play,
@@ -75,6 +76,7 @@ function flightPhase(seconds: number): string {
 function App() {
   const [flight, setFlight] = useState(createFlightSession)
   const [isRunning, setIsRunning] = useState(true)
+  const [playbackRate, setPlaybackRate] = useState<1 | 2 | 4>(4)
   const [cadFile, setCadFile] = useState<File | null>(null)
   const [cadError, setCadError] = useState('')
 
@@ -82,20 +84,31 @@ function App() {
     if (!isRunning) return
 
     const timer = window.setInterval(() => {
-      const sample = flight.simulator.next()
+      const newSamples: TelemetrySample[] = []
+      for (let index = 0; index < playbackRate; index += 1) {
+        const sample = flight.simulator.next()
+        newSamples.push(sample)
+        const sampleElapsedSeconds =
+          (sample.timestampUnixMs - flight.startTimestampUnixMs) / 1_000
+        if (sampleElapsedSeconds >= STABTRAJ_REFERENCE.flightDurationSeconds) {
+          setIsRunning(false)
+          break
+        }
+      }
       setFlight((current) => ({
         ...current,
-        samples: [...current.samples.slice(-599), sample],
+        samples: [...current.samples, ...newSamples].slice(-600),
       }))
     }, 100)
 
     return () => window.clearInterval(timer)
-  }, [flight.simulator, isRunning])
+  }, [flight.simulator, flight.startTimestampUnixMs, isRunning, playbackRate])
 
   const currentSample = flight.samples[flight.samples.length - 1]
   const previousSample = flight.samples[flight.samples.length - 2] ?? currentSample
   const elapsedSeconds =
     (currentSample.timestampUnixMs - flight.startTimestampUnixMs) / 1_000
+  const isComplete = elapsedSeconds >= STABTRAJ_REFERENCE.flightDurationSeconds
   const verticalSpeed =
     (currentSample.barometricAltitudeM - previousSample.barometricAltitudeM) * 10
   const angles = orientationAngles(currentSample)
@@ -122,8 +135,8 @@ function App() {
     if (!file) return
 
     const extension = file.name.split('.').pop()?.toLowerCase()
-    if (!extension || !['glb', 'gltf', 'obj', 'stl'].includes(extension)) {
-      setCadError('Formats acceptés : GLB, glTF, OBJ ou STL. Exportez le STEP en STL depuis votre CAO.')
+    if (!extension || !['glb', 'gltf', 'obj', 'stl', 'step', 'stp'].includes(extension)) {
+      setCadError('Formats acceptés : STEP/STP, GLB/glTF, OBJ ou STL.')
       return
     }
 
@@ -134,6 +147,10 @@ function App() {
   function resetSimulation(): void {
     setFlight(createFlightSession())
     setIsRunning(true)
+  }
+
+  function togglePlaybackRate(): void {
+    setPlaybackRate((rate) => (rate === 1 ? 2 : rate === 2 ? 4 : 1))
   }
 
   return (
@@ -199,12 +216,29 @@ function App() {
             </div>
             <div className="heading-actions">
               <div className="simulation-pill"><span className="pulse-dot" /> DONNÉES SIMULÉES</div>
+              <button
+                className="speed-button"
+                type="button"
+                aria-label={`Vitesse ${playbackRate} fois. Cliquer pour changer.`}
+                title="Changer la vitesse de lecture"
+                onClick={togglePlaybackRate}
+              >
+                <FastForward size={14} />
+                <span>×{playbackRate}</span>
+              </button>
               <button className="icon-button" type="button" aria-label="Réinitialiser la simulation" onClick={resetSimulation}>
                 <RotateCcw size={16} />
               </button>
-              <button className="run-button" type="button" onClick={() => setIsRunning((running) => !running)}>
+              <button
+                className="run-button"
+                type="button"
+                onClick={() => {
+                  if (isComplete) resetSimulation()
+                  else setIsRunning((running) => !running)
+                }}
+              >
                 {isRunning ? <Pause size={15} /> : <Play size={15} />}
-                {isRunning ? 'Pause' : 'Reprendre'}
+                {isComplete ? 'Rejouer' : isRunning ? 'Pause' : 'Reprendre'}
               </button>
             </div>
           </section>
@@ -245,7 +279,7 @@ function App() {
                   <span>{cadFile ? 'Changer CAO' : 'Importer CAO'}</span>
                   <input
                     type="file"
-                    accept=".glb,.gltf,.obj,.stl"
+                    accept=".glb,.gltf,.obj,.stl,.step,.stp"
                     onChange={(event) => handleCadSelection(event.target.files?.[0])}
                   />
                 </label>
